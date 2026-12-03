@@ -1,0 +1,57 @@
+@model IEnumerable<WyckoffScanner.Lib.Models.FlaggedSymbol>
+@{
+    Layout = null;
+
+    string Money(decimal? value)
+    {
+        return value.HasValue ? $"{value.Value:N2}" : string.Empty;
+    }
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Flagged Wyckoff Stocks</title>
+</head>
+<body>
+<h2>Flagged Wyckoff Stocks</h2>
+<div>
+    <table cellpadding="6" cellspacing="0" style="border-collapse:collapse; border:1px solid #ccc">
+        <tr style="background:#f0f0f0; text-align:left">
+            <th>Symbol</th>
+            <th>Pattern</th>
+            <th>Flag</th>
+            <th>Last close</th>
+            <th>Support</th>
+            <th>Resistance</th>
+            <th>Prob score</th>
+        </tr>
+        @foreach (var item in Model)
+        {
+            <tr style="border-top:1px solid #ddd">
+                <td><b>@item.Ticker</b></td>
+                <td style="color:@(item.Pattern == "Distribution" ? "#b00020" : "#1b7f3b")">@item.Pattern</td>
+                <td>@item.FlagMessage</td>
+                <td>@Money(item.LastClose)</td>
+                <td>@Money(item.SupportPrice)</td>
+                <td>@Money(item.ResistancePrice)</td>
+                <td style="color:#3366cc">@item.ProbScore</td>
+            </tr>
+            @if (!string.IsNullOrWhiteSpace(item.Details))
+            {
+                <tr>
+                    <td></td>
+                    <td colspan="6\" style="color:#555; font-size:12px">@item.Details</td>
+                </tr>
+            }
+            /*if (!string.IsNullOrWhiteSpace(item.ProbDetails))
+            {
+                <tr>
+                    <td></td>
+                    <td colspan="6\" style="color:#555; font-size:12px">@item.ProbDetails</td>
+                </tr>
+            }*/
+        }
+    </table>
+</div>
+</body>
+</html>
