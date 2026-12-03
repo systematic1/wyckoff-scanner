@@ -3,8 +3,6 @@ using WyckoffScanner.Lib.Data;
 
 namespace WyckoffWebApi.Controllers;
 
-[ApiController]
-[Route("[controller]")]
 public class AnalysisController : Controller
 {
     private readonly AnalysisRepository _analysisRepository;
