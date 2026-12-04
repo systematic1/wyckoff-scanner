@@ -4,8 +4,7 @@ namespace WyckoffScanner.Lib.Models;
 
 public sealed class SymbolRecord
 {
-    public int SymbolId { get; set; }
-    public string Ticker { get; set; } = "";
+    public string Symbol { get; set; } = "";
     public DateTime? BackfillCompletedAt { get; set; }
 }
 
@@ -63,8 +62,7 @@ public sealed record SymbolUpdate(SymbolRecord Symbol, bool DataChanged);
 
 public sealed class AnalysisResult
 {
-    public int SymbolId { get; set; }
-    public string Ticker { get; set; } = "";
+    public string Symbol { get; set; }
     public WyckoffFlag Flag { get; set; } = WyckoffFlag.None;
     public WyckoffPattern Pattern { get; set; } = WyckoffPattern.None;
 
@@ -103,7 +101,7 @@ public sealed class AnalysisResult
 /// <summary>Row read back from analysis_results for the e-mail report.</summary>
 public sealed class FlaggedSymbol
 {
-    public string Ticker { get; set; } = "";
+    public string Symbol { get; set; } = "";
     public string Flag { get; set; } = "";
     public string Pattern { get; set; } = "";
     public string FlagMessage { get; set; } = "";

@@ -14,11 +14,11 @@ public sealed class AnalysisRepository
         => SaveAsync(analysisDate, new[] { result }, ct);
 
     /// <summary>Ids of the symbols that already have a result for the day (used to resume after a restart).</summary>
-    public async Task<IReadOnlyList<int>> GetAnalyzedSymbolIdsAsync(DateOnly analysisDate, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> GetAnalyzedSymbolIdsAsync(DateOnly analysisDate, CancellationToken ct)
     {
         await using var conn = await _db.OpenAsync(ct);
-        var ids = await conn.QueryAsync<int>(new CommandDefinition(
-            "SELECT symbol_id FROM analysis_results WHERE analysis_date = @analysisDate",
+        var ids = await conn.QueryAsync<string>(new CommandDefinition(
+            "SELECT symbol FROM analysis_results WHERE analysis_date = @analysisDate",
             new { analysisDate }, cancellationToken: ct));
         return ids.ToList();
     }
@@ -30,14 +30,14 @@ public sealed class AnalysisRepository
 
         const string sql = @"
 INSERT INTO analysis_results
-    (symbol_id, analysis_date, pattern, flag, flag_message, selling_exhaustion, automatic_rally, accumulation,
+    (symbol, analysis_date, pattern, flag, flag_message, selling_exhaustion, automatic_rally, accumulation,
      accumulation_count, spring, sign_of_strength, support_price, resistance_price, last_close,
      bars_analyzed, details, prob_score, prob_details, prob_components)
 VALUES
-    (@SymbolId, @AnalysisDate, @Pattern, @Flag, @FlagMessage, @SellingExhaustion, @AutomaticRally, @Accumulation,
+    (@Symbol, @AnalysisDate, @Pattern, @Flag, @FlagMessage, @SellingExhaustion, @AutomaticRally, @Accumulation,
      @AccumulationCount, @Spring, @SignOfStrength, @Support, @Resistance, @LastClose,
      @BarsAnalyzed, @Details, @ProbScore, @ProbDetails, @ProbComponents)
-ON CONFLICT (symbol_id, analysis_date) DO UPDATE SET
+ON CONFLICT (symbol, analysis_date) DO UPDATE SET
     pattern = EXCLUDED.pattern, flag = EXCLUDED.flag, flag_message = EXCLUDED.flag_message,
     selling_exhaustion = EXCLUDED.selling_exhaustion, automatic_rally = EXCLUDED.automatic_rally,
     accumulation = EXCLUDED.accumulation, accumulation_count = EXCLUDED.accumulation_count,
@@ -49,7 +49,7 @@ ON CONFLICT (symbol_id, analysis_date) DO UPDATE SET
 
         var parameters = results.Select(r => new
         {
-            r.SymbolId,
+            r.Symbol,
             AnalysisDate = analysisDate,
             Pattern = r.Pattern.ToString(),
             Flag = r.Flag.ToString(),
@@ -79,9 +79,9 @@ ON CONFLICT (symbol_id, analysis_date) DO UPDATE SET
     public async Task<IReadOnlyList<FlaggedSymbol>> GetFlaggedAsync(DateOnly analysisDate, CancellationToken ct)
     {
         const string sql = @"
-SELECT s.ticker, a.pattern, a.flag, a.flag_message, a.support_price, a.resistance_price, a.last_close, a.details, a.prob_score, a.prob_details, a.prob_components
+SELECT s.symbol, a.pattern, a.flag, a.flag_message, a.support_price, a.resistance_price, a.last_close, a.details, a.prob_score, a.prob_details, a.prob_components
 FROM   analysis_results a
-JOIN   symbols s ON s.symbol_id = a.symbol_id
+JOIN   symbols s ON s.symbol = a.symbol
 WHERE  a.analysis_date = @analysisDate AND a.flag <> 'None'
 ORDER  BY CASE a.flag WHEN 'SosDetected' THEN 1 WHEN 'SowDetected' THEN 1
                        WHEN 'SpringDetected' THEN 2 WHEN 'UpthrustDetected' THEN 2 ELSE 3 END,

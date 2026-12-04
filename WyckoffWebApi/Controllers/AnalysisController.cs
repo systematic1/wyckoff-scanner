@@ -12,9 +12,9 @@ public class AnalysisController : Controller
         _analysisRepository = analysisRepository;
     }
     
-    public IActionResult Index()
+    public async Task<IActionResult> Index()
     {
-        var products = _analysisRepository.GetFlaggedAsync(DateOnly.FromDateTime(DateTime.Now), CancellationToken.None);
+        var products = await _analysisRepository.GetFlaggedAsync(DateOnly.FromDateTime(DateTime.Now), CancellationToken.None);
         
         return View(products); 
     }

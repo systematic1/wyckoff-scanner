@@ -45,13 +45,13 @@ public sealed class WyckoffAnalyzer
         _distribution = new PatternEngine(_o.ForDistribution());
     }
 
-    public AnalysisResult Analyze(string ticker, IReadOnlyList<DailyQuote> quotes)
+    public AnalysisResult Analyze(string symbol, IReadOnlyList<DailyQuote> quotes)
     {
         ArgumentNullException.ThrowIfNull(quotes);
 
         var result = new AnalysisResult
         {
-            Ticker = ticker, 
+            Symbol = symbol, 
             BarsAnalyzed = quotes.Count
         };
 

@@ -58,8 +58,8 @@ public sealed class AnalysisService
     public async Task ProcessAsync(DateOnly runDate, ChannelReader<SymbolUpdate> updates, CancellationToken ct)
     {
         DateOnly fromDate = runDate.AddMonths(-_options.LookbackMonths);
-        var alreadyAnalyzed = new ConcurrentDictionary<int, byte>();
-        foreach (int id in await _results.GetAnalyzedSymbolIdsAsync(runDate, ct))
+        var alreadyAnalyzed = new ConcurrentDictionary<string, byte>();
+        foreach (string id in await _results.GetAnalyzedSymbolIdsAsync(runDate, ct))
             alreadyAnalyzed[id] = 0;
 
         int workers = Math.Max(1, _options.MaxConcurrency);
@@ -77,7 +77,7 @@ public sealed class AnalysisService
             await foreach (var update in updates.ReadAllAsync(ct))
             {
                 var sym = update.Symbol;
-                if (!update.DataChanged && alreadyAnalyzed.ContainsKey(sym.SymbolId))
+                if (!update.DataChanged && alreadyAnalyzed.ContainsKey(sym.Symbol))
                 {
                     Interlocked.Increment(ref skipped);
                     continue;
@@ -86,14 +86,14 @@ public sealed class AnalysisService
                 AnalysisResult result;
                 try
                 {
-                    var quotes = await _quotes.GetRangeAsync(sym.SymbolId, fromDate, runDate, ct);
-                    result = _analyzer.Analyze(sym.Ticker, quotes);
-                    result.SymbolId = sym.SymbolId;
+                    var quotes = await _quotes.GetRangeAsync(sym.Symbol, fromDate, runDate, ct);
+                    result = _analyzer.Analyze(sym.Symbol, quotes);
+                    result.Symbol = sym.Symbol;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Interlocked.Increment(ref analysisErrors);
-                    _log.LogError(ex, "{Ticker}: analysis failed", sym.Ticker);
+                    _log.LogError(ex, "{Symbol}: analysis failed", sym.Symbol);
                     continue;
                 }
 
@@ -104,18 +104,18 @@ public sealed class AnalysisService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Interlocked.Increment(ref saveErrors);
-                    _log.LogError(ex, "{Ticker}: could not save analysis result", sym.Ticker);
+                    _log.LogError(ex, "{Symbol}: could not save analysis result", sym.Symbol);
                     continue;
                 }
 
-                alreadyAnalyzed[sym.SymbolId] = 0;
+                alreadyAnalyzed[sym.Symbol] = 0;
                 Interlocked.Increment(ref analyzed);
                 Interlocked.Increment(ref counts[(int)result.Flag]);
 
                 if (result.Flag != WyckoffFlag.None)
-                    _log.LogInformation("{Ticker}: {Flag} ({Pattern})", sym.Ticker, result.FlagMessage, result.Pattern);
+                    _log.LogInformation("{Symbol}: {Flag} ({Pattern})", sym.Symbol, result.FlagMessage, result.Pattern);
                 else
-                    _log.LogDebug("{Ticker}: analysed, no flag.", sym.Ticker);
+                    _log.LogDebug("{Symbol}: analysed, no flag.", sym.Symbol);
             }
         }
 

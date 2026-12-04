@@ -86,7 +86,7 @@ public sealed class EmailNotifier
         else
         {
             foreach (var f in flagged)
-                sb.AppendLine($"{f.Ticker,-8} {f.Pattern,-13} {f.FlagMessage,-32} last {Money(f.LastClose)}  support {Money(f.SupportPrice)}  resistance {Money(f.ResistancePrice)}");
+                sb.AppendLine($"{f.Symbol,-8} {f.Pattern,-13} {f.FlagMessage,-32} last {Money(f.LastClose)}  support {Money(f.SupportPrice)}  resistance {Money(f.ResistancePrice)}");
         }
 
         sb.AppendLine();
@@ -112,7 +112,7 @@ public sealed class EmailNotifier
             foreach (var f in flagged)
             {
                 sb.Append("<tr style=\"border-top:1px solid #ddd\">");
-                sb.Append($"<td><b>{E(f.Ticker)}</b></td><td style=\"color:{(f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b")}\">{E(f.Pattern)}</td><td>{E(f.FlagMessage)}</td>");
+                sb.Append($"<td><b>{E(f.Symbol)}</b></td><td style=\"color:{(f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b")}\">{E(f.Pattern)}</td><td>{E(f.FlagMessage)}</td>");
                 sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:#3366cc\">{f.ProbScore}</td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.Details))
                     sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555;font-size:12px\">{E(f.Details)}</td></tr>");

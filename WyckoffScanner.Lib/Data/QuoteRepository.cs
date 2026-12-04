@@ -12,20 +12,20 @@ public sealed class QuoteRepository
     /// Inserts quotes, silently skipping any (symbol, date) that already exists
     /// (ON CONFLICT DO NOTHING on the unique constraint). Returns rows actually inserted.
     /// </summary>
-    public async Task<int> InsertNewAsync(int symbolId, IReadOnlyCollection<DailyQuote> quotes, CancellationToken ct)
+    public async Task<int> InsertNewAsync(string symbol, IReadOnlyCollection<DailyQuote> quotes, CancellationToken ct)
     {
         if (quotes.Count == 0) return 0;
 
         const string sql = @"
 INSERT INTO daily_quotes
-    (symbol_id, trade_date, open_price, high_price, low_price, close_price, adj_close_price, volume)
+    (symbol, trade_date, open_price, high_price, low_price, close_price, adj_close_price, volume)
 VALUES
-    (@SymbolId, @TradeDate, @OpenPrice, @HighPrice, @LowPrice, @ClosePrice, @AdjClosePrice, @Volume)
+    (@Symbol, @TradeDate, @OpenPrice, @HighPrice, @LowPrice, @ClosePrice, @AdjClosePrice, @Volume)
 ON CONFLICT (symbol_id, trade_date) DO NOTHING;";
 
         var parameters = quotes.Select(q => new
         {
-            SymbolId = symbolId,
+            Symbol = symbol,
             q.TradeDate,
             q.OpenPrice,
             q.HighPrice,
@@ -42,17 +42,17 @@ ON CONFLICT (symbol_id, trade_date) DO NOTHING;";
         return inserted;
     }
 
-    public async Task<IReadOnlyList<DailyQuote>> GetRangeAsync(int symbolId, DateOnly fromDate, DateOnly toDate, CancellationToken ct)
+    public async Task<IReadOnlyList<DailyQuote>> GetRangeAsync(string symbol, DateOnly fromDate, DateOnly toDate, CancellationToken ct)
     {
         const string sql = @"
 SELECT trade_date, open_price, high_price, low_price, close_price, adj_close_price, volume
 FROM   daily_quotes
-WHERE  symbol_id = @symbolId AND trade_date >= @fromDate AND trade_date <= @toDate
+WHERE  symbol = @symbol AND trade_date >= @fromDate AND trade_date <= @toDate
 ORDER  BY trade_date;";
 
         await using var conn = await _db.OpenAsync(ct);
         var rows = await conn.QueryAsync<DailyQuote>(new CommandDefinition(
-            sql, new { symbolId, fromDate, toDate }, cancellationToken: ct));
+            sql, new { symbol, fromDate, toDate }, cancellationToken: ct));
         return rows.ToList();
     }
 }

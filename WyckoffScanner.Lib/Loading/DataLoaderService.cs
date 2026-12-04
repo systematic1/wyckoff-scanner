@@ -48,20 +48,20 @@ public sealed class DataLoaderService
     public async Task RunAsync(DateOnly runDate, CancellationToken ct,
         Func<SymbolUpdate, CancellationToken, Task>? onSymbolUpdated = null)
     {
-        var notified = new HashSet<int>();
+        var notified = new HashSet<string>();
 
         async Task Notify(SymbolRecord sym, bool dataChanged)
         {
-            if (onSymbolUpdated == null || !notified.Add(sym.SymbolId)) 
+            if (onSymbolUpdated == null || !notified.Add(sym.Symbol)) 
                 return;
             try
             {
-                _log.LogInformation($"Loader: Notify ticker data changed => {sym.Ticker}: {dataChanged}");
+                _log.LogInformation($"Loader: Notify ticker data changed => {sym.Symbol}: {dataChanged}");
                 await onSymbolUpdated(new SymbolUpdate(sym, dataChanged), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _log.LogWarning(ex, "{Ticker}: post-load callback failed.", sym.Ticker);
+                _log.LogWarning(ex, "{Ticker}: post-load callback failed.", sym.Symbol);
             }
         }
 
@@ -79,7 +79,7 @@ public sealed class DataLoaderService
             foreach (var sym in symbols.Where(s => s.BackfillCompletedAt != null))
             {
                 ct.ThrowIfCancellationRequested();
-                if (await _loadLog.HasCompletedLoadAsync(sym.SymbolId, target, ct))
+                if (await _loadLog.HasCompletedLoadAsync(sym.Symbol, target, ct))
                     await Notify(sym, dataChanged: false);
             }
         }
@@ -100,9 +100,9 @@ public sealed class DataLoaderService
         foreach (var sym in symbols)
         {
             ct.ThrowIfCancellationRequested();
-            if (await _loadLog.HasCompletedLoadAsync(sym.SymbolId, target, ct))
+            if (await _loadLog.HasCompletedLoadAsync(sym.Symbol, target, ct))
             {
-                _log.LogDebug("{Ticker}: {Target:yyyy-MM-dd} already loaded, skipping.", sym.Ticker, target);
+                _log.LogDebug("{Symbol}: {Target:yyyy-MM-dd} already loaded, skipping.", sym.Symbol, target);
                 await Notify(sym, dataChanged: false);   // no-op if already reported
                 continue;
             }
@@ -117,24 +117,24 @@ public sealed class DataLoaderService
     private async Task<bool> BackfillAsync(SymbolRecord sym, DateOnly runDate, DateOnly target, CancellationToken ct)
     {
         DateOnly fromDate = runDate.AddYears(-1);
-        _log.LogInformation(" => {Ticker}: back-loading {From:yyyy-MM-dd} .. {To:yyyy-MM-dd}", sym.Ticker, fromDate, target);
+        _log.LogInformation(" => {Symbol}: back-loading {From:yyyy-MM-dd} .. {To:yyyy-MM-dd}", sym.Symbol, fromDate, target);
 
-        var (quotes, error) = await FetchWithRetryAsync(sym.Ticker, fromDate, target, ct);
+        var (quotes, error) = await FetchWithRetryAsync(sym.Symbol, fromDate, target, ct);
 
         if (quotes == null || quotes.Count == 0)
         {
             string msg = error ?? "No rows returned for back-load.";
-            _log.LogWarning(" => {Ticker}: back-load failed - {Message}", sym.Ticker, msg);
-            await _loadLog.UpsertAsync(sym.SymbolId, target, "backfill", "failed", 0, msg, ct);
+            _log.LogWarning(" => {Symbol}: back-load failed - {Message}", sym.Symbol, msg);
+            await _loadLog.UpsertAsync(sym.Symbol, target, "backfill", "failed", 0, msg, ct);
             return false; // not marked complete -> retried at the next run
         }
 
-        int inserted = await _quotes.InsertNewAsync(sym.SymbolId, quotes, ct);
-        await _symbols.MarkBackfillCompletedAsync(sym.SymbolId, ct);
-        await _loadLog.UpsertAsync(sym.SymbolId, target, "backfill", "success", inserted, null, ct);
+        int inserted = await _quotes.InsertNewAsync(sym.Symbol, quotes, ct);
+        await _symbols.MarkBackfillCompletedAsync(sym.Symbol, ct);
+        await _loadLog.UpsertAsync(sym.Symbol, target, "backfill", "success", inserted, null, ct);
         _log.LogInformation(
-            "<=  {Ticker}: back-load done, {Fetched} rows fetched, {Inserted} new.",
-            sym.Ticker, 
+            "<=  {Symbol}: back-load done, {Fetched} rows fetched, {Inserted} new.",
+            sym.Symbol, 
             quotes.Count, 
             inserted);
         return true;
@@ -143,28 +143,28 @@ public sealed class DataLoaderService
     /// <returns>True when new rows were stored.</returns>
     private async Task<bool> DailyLoadAsync(SymbolRecord sym, DateOnly target, CancellationToken ct)
     {
-        _log.LogInformation(" => {Ticker}: loading {Target:yyyy-MM-dd}", sym.Ticker, target);
+        _log.LogInformation(" => {Symbol}: loading {Target:yyyy-MM-dd}", sym.Symbol, target);
 
-        var (quotes, error) = await FetchWithRetryAsync(sym.Ticker, target, target, ct);
+        var (quotes, error) = await FetchWithRetryAsync(sym.Symbol, target, target, ct);
 
         if (quotes == null)
         {
-            _log.LogWarning(" => {Ticker}: daily load failed - {Message}", sym.Ticker, error);
-            await _loadLog.UpsertAsync(sym.SymbolId, target, "daily", "failed", 0, error, ct);
+            _log.LogWarning(" => {Symbol}: daily load failed - {Message}", sym.Symbol, error);
+            await _loadLog.UpsertAsync(sym.Symbol, target, "daily", "failed", 0, error, ct);
             return false;
         }
 
         if (quotes.Count == 0)
         {
             // Not a failure: e.g. an unannounced market closure. Recorded so we don't call Yahoo again today.
-            await _loadLog.UpsertAsync(sym.SymbolId, target, "daily", "no_data", 0, "No rows returned.", ct);
-            _log.LogInformation(" => {Ticker}: no data for {Target:yyyy-MM-dd}.", sym.Ticker, target);
+            await _loadLog.UpsertAsync(sym.Symbol, target, "daily", "no_data", 0, "No rows returned.", ct);
+            _log.LogInformation(" => {Symbol}: no data for {Target:yyyy-MM-dd}.", sym.Symbol, target);
             return false;
         }
 
-        int inserted = await _quotes.InsertNewAsync(sym.SymbolId, quotes, ct);
-        await _loadLog.UpsertAsync(sym.SymbolId, target, "daily", "success", inserted, null, ct);
-        _log.LogInformation("<=  {Ticker}: {Inserted} new row(s) inserted.", sym.Ticker, inserted);
+        int inserted = await _quotes.InsertNewAsync(sym.Symbol, quotes, ct);
+        await _loadLog.UpsertAsync(sym.Symbol, target, "daily", "success", inserted, null, ct);
+        _log.LogInformation("<=  {Symbol}: {Inserted} new row(s) inserted.", sym.Symbol, inserted);
         return inserted > 0;
     }
 

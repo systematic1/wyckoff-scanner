@@ -12,8 +12,7 @@ BEGIN;
 -- symbols: the watch list. Insert tickers here; the app does the rest.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS symbols (
-    symbol_id             INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    ticker                VARCHAR(20)  NOT NULL,
+    symbol                VARCHAR(20)  NOT NULL PRIMARY KEY,
     is_active             BOOLEAN      NOT NULL DEFAULT TRUE,
     backfill_completed_at TIMESTAMPTZ  NULL,      -- set once the 1-year back-load succeeded
     created_at            TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -27,7 +26,7 @@ CREATE TABLE IF NOT EXISTS symbols (
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS daily_quotes (
     quote_id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    symbol_id        INTEGER       NOT NULL REFERENCES symbols (symbol_id) ON DELETE CASCADE,
+    symbol           VARCHAR(20)   NOT NULL REFERENCES symbols (symbol) ON DELETE CASCADE,
     trade_date       DATE          NOT NULL,
     open_price       NUMERIC(18,6) NOT NULL,
     high_price       NUMERIC(18,6) NOT NULL,
@@ -36,7 +35,7 @@ CREATE TABLE IF NOT EXISTS daily_quotes (
     adj_close_price  NUMERIC(18,6) NULL,
     volume           BIGINT        NOT NULL,
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    CONSTRAINT uq_daily_quotes_symbol_date UNIQUE (symbol_id, trade_date),
+    CONSTRAINT uq_daily_quotes_symbol_date UNIQUE (symbol, trade_date),
     CONSTRAINT ck_daily_quotes_prices CHECK (high_price >= low_price AND volume >= 0)
 );
 
@@ -49,7 +48,7 @@ CREATE INDEX IF NOT EXISTS ix_daily_quotes_trade_date ON daily_quotes (trade_dat
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS load_log (
     load_log_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    symbol_id      INTEGER      NOT NULL REFERENCES symbols (symbol_id) ON DELETE CASCADE,
+    symbol         VARCHAR(20)   NOT NULL REFERENCES symbols (symbol) ON DELETE CASCADE,
     target_date    DATE         NOT NULL,          -- the "previous trading day" that was requested
     mode           VARCHAR(10)  NOT NULL,          -- 'backfill' | 'daily'
     status         VARCHAR(10)  NOT NULL,          -- 'success' | 'no_data' | 'failed'
@@ -90,7 +89,7 @@ INSERT INTO throttle_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS analysis_results (
     analysis_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    symbol_id          INTEGER       NOT NULL REFERENCES symbols (symbol_id) ON DELETE CASCADE,
+    symbol             VARCHAR(20)   NOT NULL REFERENCES symbols (symbol) ON DELETE CASCADE,
     analysis_date      DATE          NOT NULL,
     pattern            VARCHAR(12)   NOT NULL DEFAULT 'None',   -- None | Accumulation | Distribution
     flag               VARCHAR(20)   NOT NULL,   -- None | LikelyProgressing | SpringDetected | SosDetected
@@ -124,10 +123,10 @@ CREATE INDEX IF NOT EXISTS ix_analysis_date_flag ON analysis_results (analysis_d
 
 -- Convenience view: flagged symbols per analysis day
 CREATE OR REPLACE VIEW v_flagged_symbols AS
-SELECT a.analysis_date, s.ticker, a.pattern, a.flag_message, a.support_price, a.resistance_price,
+SELECT a.analysis_date, s.symbol, a.pattern, a.flag_message, a.support_price, a.resistance_price,
        a.last_close, a.details
 FROM   analysis_results a
-JOIN   symbols s ON s.symbol_id = a.symbol_id
+JOIN   symbols s ON s.symbol = a.symbol
 WHERE  a.flag <> 'None';
 
 COMMIT;

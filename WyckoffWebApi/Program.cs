@@ -18,6 +18,9 @@ public class Program
         builder.Services.AddHttpClient();
         builder.Services.AddSingleton<KeepAliveService>();
         
+        builder.Services.AddControllersWithViews();
+        builder.Services.AddProblemDetails();
+        
         // Add WyckoffScanner.Lib services and setup, including the hosted service
         var (email, apiToUse) = AppStartup.ConfigureServices(config, builder.Services);
 

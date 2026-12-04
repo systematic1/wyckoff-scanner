@@ -12,16 +12,16 @@ public sealed class SymbolRepository
     {
         await using var conn = await _db.OpenAsync(ct);
         var rows = await conn.QueryAsync<SymbolRecord>(new CommandDefinition(
-            "SELECT symbol_id, ticker, backfill_completed_at FROM symbols WHERE is_active ORDER BY ticker",
+            "SELECT symbol, ticker, backfill_completed_at FROM symbols WHERE is_active ORDER BY ticker",
             cancellationToken: ct));
         return rows.ToList();
     }
 
-    public async Task MarkBackfillCompletedAsync(int symbolId, CancellationToken ct)
+    public async Task MarkBackfillCompletedAsync(string symbol, CancellationToken ct)
     {
         await using var conn = await _db.OpenAsync(ct);
         await conn.ExecuteAsync(new CommandDefinition(
-            "UPDATE symbols SET backfill_completed_at = now() WHERE symbol_id = @symbolId",
-            new { symbolId }, cancellationToken: ct));
+            "UPDATE symbols SET backfill_completed_at = now() WHERE symbol = @symbol",
+            new { symbol }, cancellationToken: ct));
     }
 }

@@ -163,7 +163,7 @@ class TesterProgram
     {
         FlaggedSymbol flagged = new FlaggedSymbol()
         {
-            Ticker = result.Ticker,
+            Symbol = result.Symbol,
             Flag = result.Flag.ToString(),
             Details = result.Details,
             FlagMessage = result.FlagMessage,
