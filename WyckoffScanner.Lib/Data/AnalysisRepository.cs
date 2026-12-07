@@ -83,7 +83,9 @@ SELECT s.symbol, a.pattern, a.flag, a.flag_message, a.support_price, a.resistanc
 FROM   analysis_results a
 JOIN   symbols s ON s.symbol = a.symbol
 WHERE  a.analysis_date = @analysisDate AND a.flag <> 'None'
-ORDER  BY CASE a.flag WHEN 'SosDetected' THEN 1 WHEN 'SowDetected' THEN 1
+ORDER  BY 
+          a.prob_score DESC,
+          CASE a.flag WHEN 'SosDetected' THEN 1 WHEN 'SowDetected' THEN 1
                        WHEN 'SpringDetected' THEN 2 WHEN 'UpthrustDetected' THEN 2 ELSE 3 END,
           a.pattern, s.symbol;";
 
