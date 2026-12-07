@@ -12,7 +12,7 @@ public sealed class SymbolRepository
     {
         await using var conn = await _db.OpenAsync(ct);
         var rows = await conn.QueryAsync<SymbolRecord>(new CommandDefinition(
-            "SELECT symbol, ticker, backfill_completed_at FROM symbols WHERE is_active ORDER BY ticker",
+            "SELECT symbol, backfill_completed_at FROM symbols WHERE is_active ORDER BY symbol",
             cancellationToken: ct));
         return rows.ToList();
     }

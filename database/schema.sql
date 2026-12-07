@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS symbols (
     is_active             BOOLEAN      NOT NULL DEFAULT TRUE,
     backfill_completed_at TIMESTAMPTZ  NULL,      -- set once the 1-year back-load succeeded
     created_at            TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CONSTRAINT uq_symbols_ticker UNIQUE (ticker),
-    CONSTRAINT ck_symbols_ticker_upper CHECK (ticker = upper(ticker))
+    CONSTRAINT uq_symbol UNIQUE (symbol),
+    CONSTRAINT ck_symbol_upper CHECK (symbol = upper(symbol))
 );
 
 -- ---------------------------------------------------------------------
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS load_log (
     rows_inserted  INTEGER      NOT NULL DEFAULT 0,
     message        TEXT         NULL,
     loaded_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CONSTRAINT uq_load_log_symbol_target UNIQUE (symbol_id, target_date),
+    CONSTRAINT uq_load_log_symbol_target UNIQUE (symbol, target_date),
     CONSTRAINT ck_load_log_mode   CHECK (mode   IN ('backfill', 'daily')),
     CONSTRAINT ck_load_log_status CHECK (status IN ('success', 'no_data', 'failed'))
 );
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS analysis_results (
 	prob_details       TEXT          NULL,
 	prob_components    TEXT          NULL,
     created_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    CONSTRAINT uq_analysis_symbol_date UNIQUE (symbol_id, analysis_date),
+    CONSTRAINT uq_analysis_symbol_date UNIQUE (symbol, analysis_date),
     CONSTRAINT ck_analysis_flag CHECK (flag IN ('None','LikelyProgressing','SpringDetected','SosDetected',
                                                       'LikelyDistribution','UpthrustDetected','SowDetected')),
     CONSTRAINT ck_analysis_pattern CHECK (pattern IN ('None','Accumulation','Distribution'))
@@ -138,3 +138,4 @@ COMMIT;
 -- INSERT INTO symbols (ticker) VALUES
 --     ('AAPL'), ('MSFT'), ('NVDA'), ('AMD'), ('INTC')
 -- ON CONFLICT (ticker) DO NOTHING;
+--ROLLBACK;

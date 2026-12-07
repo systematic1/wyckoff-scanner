@@ -21,7 +21,7 @@ INSERT INTO daily_quotes
     (symbol, trade_date, open_price, high_price, low_price, close_price, adj_close_price, volume)
 VALUES
     (@Symbol, @TradeDate, @OpenPrice, @HighPrice, @LowPrice, @ClosePrice, @AdjClosePrice, @Volume)
-ON CONFLICT (symbol_id, trade_date) DO NOTHING;";
+ON CONFLICT (symbol, trade_date) DO NOTHING;";
 
         var parameters = quotes.Select(q => new
         {

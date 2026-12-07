@@ -56,7 +56,7 @@ public sealed class DataLoaderService
                 return;
             try
             {
-                _log.LogInformation($"Loader: Notify ticker data changed => {sym.Symbol}: {dataChanged}");
+                //_log.LogInformation($"Loader: Notify ticker data changed => {sym.Symbol}: {dataChanged}");
                 await onSymbolUpdated(new SymbolUpdate(sym, dataChanged), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

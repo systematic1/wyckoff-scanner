@@ -41,6 +41,8 @@ public sealed class ScheduleOptions
 {
     public const string Section = "Schedule";
 
+    public bool RunAlwaysOnStartup { get; set; } = false;
+    
     /// <summary>Local start time (24h, "HH:mm") on each trading day.</summary>
     public string StartTime { get; set; } = "06:00";
 

@@ -47,7 +47,8 @@ public sealed class DailyPipelineWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         _log.LogInformation("######  Wyckoff scanner started. Start time {Start} ({Zone}).", _calendar.StartTime, _calendar.TimeZone.Id);
-
+        bool firstTime = true;
+        
         while (!ct.IsCancellationRequested)
         {
             try
@@ -55,7 +56,13 @@ public sealed class DailyPipelineWorker : BackgroundService
                 var nowLocal = _calendar.NowLocal();
                 var today = DateOnly.FromDateTime(nowLocal);
 
-                if (_calendar.IsTradingDay(today) && TimeOnly.FromDateTime(nowLocal) >= _calendar.StartTime)
+                if (firstTime && _schedule.RunAlwaysOnStartup)
+                {
+                    var job = await _jobs.GetOrCreateAsync(today, ct);
+                    await RunPipelineAsync(today, job, ct);
+                    firstTime = false;
+                }
+                else if (_calendar.IsTradingDay(today) && TimeOnly.FromDateTime(nowLocal) >= _calendar.StartTime)
                 {
                     var job = await _jobs.GetOrCreateAsync(today, ct);
                     if (job.EmailSentAt == null)

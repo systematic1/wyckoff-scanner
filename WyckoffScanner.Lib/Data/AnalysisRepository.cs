@@ -85,7 +85,7 @@ JOIN   symbols s ON s.symbol = a.symbol
 WHERE  a.analysis_date = @analysisDate AND a.flag <> 'None'
 ORDER  BY CASE a.flag WHEN 'SosDetected' THEN 1 WHEN 'SowDetected' THEN 1
                        WHEN 'SpringDetected' THEN 2 WHEN 'UpthrustDetected' THEN 2 ELSE 3 END,
-          a.pattern, s.ticker;";
+          a.pattern, s.symbol;";
 
         await using var conn = await _db.OpenAsync(ct);
         var rows = await conn.QueryAsync<FlaggedSymbol>(new CommandDefinition(
