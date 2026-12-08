@@ -98,7 +98,7 @@ public sealed class EmailNotifier
     {
         string E(string? s) => WebUtility.HtmlEncode(s ?? "");
         var sb = new StringBuilder();
-        sb.Append("<html><body style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px\">");
+        sb.Append("<html><body style=\"font-family:Roboto,Segoe UI,Arial,sans-serif;font-size:14px\">");
         sb.Append($"<h2>Wyckoff scan for {date:yyyy-MM-dd}</h2>");
 
         if (flagged.Count == 0)
@@ -107,13 +107,13 @@ public sealed class EmailNotifier
         {
             sb.Append("<table cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;border:1px solid #ccc\">");
             sb.Append("<tr style=\"background:#f0f0f0;text-align:left\"><th>Symbol</th><th>Pattern</th><th>Flag</th>");
-            sb.Append("<th>Support</th><th>Resistance</th><th>Prob score</th><th>Prob Reason</th></tr>");
+            sb.Append("<th>Support</th><th>Resistance</th><th>Prob score</th></tr>");
 
             foreach (var f in flagged)
             {
                 sb.Append("<tr style=\"border-top:1px solid #ddd\">");
                 sb.Append($"<td><b>{E(f.Symbol)}</b></td><td style=\"color:{(f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b")}\">{E(f.Pattern)}</td><td>{E(f.FlagMessage)}</td>");
-                sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:#3366cc\">{f.ProbScore}</td></tr>");
+                sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:#3366ff\"><b>{f.ProbScore}</b></td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.Details))
                     sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555;font-size:12px\">{E(f.Details)}</td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.ProbDetails))
