@@ -78,7 +78,7 @@ public sealed class EmailNotifier
     private static string BuildText(DateOnly date, IReadOnlyList<FlaggedSymbol> flagged)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Wyckoff scan for {date:yyyy-MM-dd}");
+        sb.AppendLine($"-----------  Wyckoff scan for {date:yyyy-MM-dd}  ----------");
         sb.AppendLine();
 
         if (flagged.Count == 0)
@@ -86,7 +86,10 @@ public sealed class EmailNotifier
         else
         {
             foreach (var f in flagged)
-                sb.AppendLine($"{f.Symbol,-8} {f.Pattern,-13} {f.FlagMessage,-32} last {Money(f.LastClose)}  support {Money(f.SupportPrice)}  resistance {Money(f.ResistancePrice)}");
+            {
+                sb.Append($"{f.Symbol,-8} - {f.Pattern,-13} {f.FlagMessage,-32}  last {Money(f.LastClose)}  support {Money(f.SupportPrice)}  ");
+                sb.AppendLine($"resistance {Money(f.ResistancePrice)}  score {f.ProbScore,-5}");
+            }
         }
 
         sb.AppendLine();
@@ -105,27 +108,38 @@ public sealed class EmailNotifier
             sb.Append("<p>No symbols are currently flagged.</p>");
         else
         {
-            sb.Append("<table cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;border:1px solid #ccc\">");
+            sb.Append("<table cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;border:1px solid #cccccc\">");
             sb.Append("<tr style=\"background:#f0f0f0;text-align:left\"><th>Symbol</th><th>Pattern</th><th>Flag</th>");
             sb.Append("<th>Support</th><th>Resistance</th><th>Prob score</th></tr>");
 
             foreach (var f in flagged)
             {
-                sb.Append("<tr style=\"border-top:1px solid #ddd\">");
-                sb.Append($"<td><b>{E(f.Symbol)}</b></td><td style=\"color:{(f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b")}\">{E(f.Pattern)}</td><td>{E(f.FlagMessage)}</td>");
-                sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:#3366ff\"><b>{f.ProbScore}</b></td></tr>");
+                var scoreColor = (f.ProbScore > 40.0 ? "#33ff33" : (f.ProbScore < 20.0 ? "#888888" : "#0000ff"));
+                var patternColor = (f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b");
+                var flagColor = f.FlagMessage switch
+                {
+                    "SoS detected" => "#33ff33",
+                    "SoW detected" => "#33ff33",
+                    "Spring detected" => "#0000ff",
+                    "Upthrust detected" => "#0000ff",
+                    _ => "#888800"
+                };
+                
+                sb.Append("<tr style=\"border-top:1px solid #dddddd\">");
+                sb.Append($"<td><b>{E(f.Symbol)}</b></td><td style=\"color:{patternColor}\">{E(f.Pattern)}</td><td style=\"color:{flagColor}\">{E(f.FlagMessage)}</td>");
+                sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:{scoreColor}\"><b>{f.ProbScore}</b></td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.Details))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555;font-size:12px\">{E(f.Details)}</td></tr>");
+                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555555;font-size:12px\">{E(f.Details)}</td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.ProbDetails))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555;font-size:12px\">{E(f.ProbDetails)}</td></tr>");
+                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555555;font-size:12px\">{E(f.ProbDetails)}</td></tr>");
                 if (!string.IsNullOrWhiteSpace(f.ProbComponents))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#55C;font-size:12px\">{E(f.ProbComponents)}</td></tr>");
+                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#5555cc;font-size:12px\">{E(f.ProbComponents)}</td></tr>");
             }
             sb.Append("</table>");
         }
 
-        sb.Append("<p style=\"color:#888;font-size:12px\">Automated pattern screen &ndash; not investment advice.</p>");
-        sb.Append("<p style=\"color:#888\">Message was sent on ").Append(DateTime.Now).Append(".</p>");
+        sb.Append("<p style=\"color:#888888;font-size:12px\">Automated pattern screen &ndash; not investment advice.</p>");
+        sb.Append("<p style=\"color:#888888\">Message was sent on ").Append(DateTime.Now).Append(".</p>");
         sb.Append("</body></html>");
         return sb.ToString();
     }
