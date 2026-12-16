@@ -82,7 +82,8 @@ ON CONFLICT (symbol, analysis_date) DO UPDATE SET
 SELECT s.symbol, a.pattern, a.flag, a.flag_message, a.support_price, a.resistance_price, a.last_close, a.details, a.prob_score, a.prob_details, a.prob_components
 FROM   analysis_results a
 JOIN   symbols s ON s.symbol = a.symbol
-WHERE  a.analysis_date = @analysisDate AND a.flag <> 'None'
+WHERE  a.analysis_date = @analysisDate AND 
+       a.flag NOT IN ('None', 'LikelyProgressing', 'LikelyDistribution')
 ORDER  BY CASE a.flag WHEN 'SosDetected' THEN 1
                        WHEN 'SpringDetected' THEN 2 
                        WHEN 'SowDetected' THEN 3
