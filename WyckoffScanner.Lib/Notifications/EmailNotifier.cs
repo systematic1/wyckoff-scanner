@@ -115,25 +115,28 @@ public sealed class EmailNotifier
             foreach (var f in flagged)
             {
                 var scoreColor = (f.ProbScore > 40.0 ? "#33ff33" : (f.ProbScore < 20.0 ? "#888888" : "#0000ff"));
-                var patternColor = (f.Pattern == "Distribution" ? "#b00020" : "#1b7f3b");
+                var patternColor = (f.Pattern == "Distribution" ? "#ff3333" : "#33ff33");
                 var flagColor = f.FlagMessage switch
                 {
                     "SoS detected" => "#33ff33",
                     "SoW detected" => "#33ff33",
-                    "Spring detected" => "#0000ff",
-                    "Upthrust detected" => "#0000ff",
+                    "Spring detected" => "#3333ff",
+                    "Upthrust detected" => "#3333ff",
                     _ => "#888800"
                 };
                 
                 sb.Append("<tr style=\"border-top:1px solid #dddddd\">");
                 sb.Append($"<td><b>{E(f.Symbol)}</b></td><td style=\"color:{patternColor}\">{E(f.Pattern)}</td><td style=\"color:{flagColor}\">{E(f.FlagMessage)}</td>");
                 sb.Append($"<td>{Money(f.SupportPrice)}</td><td>{Money(f.ResistancePrice)}</td><td style=\"color:{scoreColor}\"><b>{f.ProbScore}</b></td></tr>");
-                if (!string.IsNullOrWhiteSpace(f.Details))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555555;font-size:12px\">{E(f.Details)}</td></tr>");
+                
+                sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555555;font-size:12px\">");
                 if (!string.IsNullOrWhiteSpace(f.ProbDetails))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#555555;font-size:12px\">{E(f.ProbDetails)}</td></tr>");
+                    sb.Append("<b>").Append(E(f.ProbDetails)).Append("</b> ");
+                if (!string.IsNullOrWhiteSpace(f.Details))
+                    sb.Append(E(f.Details)).Append(" ");
                 if (!string.IsNullOrWhiteSpace(f.ProbComponents))
-                    sb.Append($"<tr><td></td><td colspan=\"5\" style=\"color:#5555cc;font-size:12px\">{E(f.ProbComponents)}</td></tr>");
+                    sb.Append("<br/>").Append(E(f.ProbComponents));
+                sb.Append("</td></tr>");
             }
             sb.Append("</table>");
         }
