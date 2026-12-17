@@ -21,6 +21,19 @@ internal sealed class Candidate
     public int Rank =>
         (int)Flag * 10 + 1 + (Rally != null ? 1 : 0) + (Zones.Count > 0 ? 1 : 0) +
         (Spring != null ? 1 : 0) + (Sos != null ? 1 : 0);
+
+    /// <summary>Index of the latest event: SoS, else spring, else last box, else rally, else the climax low.</summary>
+    public int LatestEventIndex =>
+        Sos?.Index ?? Spring?.Index ?? (Zones.Count > 0 ? Zones[^1].End : Rally?.Index ?? Exhaustion.LowIndex);
+
+    /// <summary>
+    /// A developing (range-first) candidate replaces a confirmed one only when the confirmed structure has no
+    /// active flag, the developing one does, and its range began after everything in the confirmed structure.
+    /// </summary>
+    public static bool DevelopingSupersedes(Candidate developing, Candidate confirmed) =>
+        confirmed.Flag == WyckoffFlag.None &&
+        developing.Flag != WyckoffFlag.None &&
+        developing.Zones[0].Start > confirmed.LatestEventIndex;
 }
 
 
@@ -39,6 +52,7 @@ internal sealed class Candidate
 internal sealed class PatternEngine
 {
     const double Epsilon = 0.0001;
+    const int MaxAllowedBreakdowns = 2;   // consecutive closes tolerated below the structural floor
 
     private readonly AnalyzerOptions _o;
 
@@ -77,11 +91,15 @@ internal sealed class PatternEngine
         return best;
     }
 
-    /// <summary>Higher rank wins; on equal rank the later low wins (same low: the first one found, i.e. sharp, is kept).</summary>
+    /// <summary>Confirmed beats developing (see <see cref="Candidate.DevelopingSupersedes"/>). Otherwise higher rank wins; on equal rank the later low wins (same low: the first one found, i.e. sharp, is kept).</summary>
     private static bool IsBetter(Candidate c, Candidate? best)
     {
         if (best == null) 
             return true;
+        if (c.ClimaxConfirmed != best.ClimaxConfirmed)
+            return c.ClimaxConfirmed
+                ? !Candidate.DevelopingSupersedes(best, c)
+                : Candidate.DevelopingSupersedes(c, best);
         if (c.Rank != best.Rank) 
             return c.Rank > best.Rank;
         return c.Exhaustion.LowIndex > best.Exhaustion.LowIndex;
@@ -106,36 +124,9 @@ internal sealed class PatternEngine
             : DetectGradualRecovery(s, ex);
         if (ar == null)
             return cand;
-
-        //*** IMPROVEMENT
-        /*
-        // Invalidation is checked through the latest bar, not just through the date on which
-        // the rally was identified. This prevents a later decisive breakdown from leaving an
-        // old accumulation candidate active.
-        double floor = s.Low[lowIdx] * (1 - _o.StructureBreakdownPct);
-        for (int i = ar.Index + 1; i < s.Count; i++)
-        {
-            if (s.Close[i] < floor)
-                return null;
-        }
-        */
-        double floor = s.Low[lowIdx] * (1 - _o.StructureBreakdownPct);
-        int breakdownCount = 0;
-        const int MaxAllowedBreakdowns = 2;          // or make configurable
-        for (int i = ar.Index + 1; i < s.Count; i++)
-        {
-            if (s.Close[i] < floor)
-            {
-                breakdownCount++;
-                if (breakdownCount > MaxAllowedBreakdowns)
-                    return null;
-            }
-            else
-            {
-                breakdownCount = 0; // reset on recovery
-            }
-        }
-        //***
+        
+        if (BrokeDown(s, ar.Index + 1, s.Low[lowIdx] * (1 - _o.StructureBreakdownPct)))
+            return null;
         
         cand.Rally = ar;
         cand.Zones = DetectAccumulation(s, ex, ar);
@@ -167,14 +158,45 @@ internal sealed class PatternEngine
         // A fresh box followed by a large move away should not be labelled as active accumulation.
         var latestZone = cand.Zones[^1];
         bool recentBox = latestZone.End >= last - _o.AccumulationMaxAgeBars;
-        bool priceNearBox = s.Close[last] >= latestZone.Low * (1 - _o.StructureBreakdownPct) &&
-                            s.Close[last] <= latestZone.High * (1 + _o.MaxAccumulationRangePct);
+        bool priceNearBox = IsPriceNearBox(s, latestZone);
         if (bestFlag == WyckoffFlag.None && recentBox && priceNearBox)
             bestFlag = WyckoffFlag.LikelyProgressing;
 
         cand.Flag = bestFlag;
         return cand;
     }
+
+    /// <summary>True if, from <paramref name="from"/> on, price ever closed below the floor too many bars in a row.</summary>
+    private static bool BrokeDown(PriceSeries s, int from, double floor)
+    {
+        int run = 0;
+        for (int i = from; i < s.Count; i++)
+        {
+            run = s.Close[i] < floor ? run + 1 : 0;
+            if (run > MaxAllowedBreakdowns)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Walks back from the range to the last close that was clearly outside it (by RangeFirstMinPriorMovePct)
+    /// and reports whether that close was above. No such close means no identifiable prior move.
+    /// </summary>
+    private bool CameFromAbove(PriceSeries s, int start, double lo, double hi)
+    {
+        double m = _o.RangeFirstMinPriorMovePct;
+        for (int i = start - 1; i >= 0; i--)
+        {
+            if (s.Close[i] > hi * (1 + m)) return true;
+            if (s.Close[i] < lo / (1 + m)) return false;
+        }
+        return false;
+    }
+
+    private bool IsPriceNearBox(PriceSeries s, AccumulationZone zone) =>
+        s.Close[^1] >= zone.Low * (1 - _o.StructureBreakdownPct) &&
+        s.Close[^1] <= zone.High * (1 + _o.MaxAccumulationRangePct);
 
     private WyckoffFlag ClassifySpring(PriceSeries s, SpringInfo spring, SosInfo? sos)
     {
@@ -249,10 +271,7 @@ internal sealed class PatternEngine
                 peak = i;
         }
         
-        //*** Improvement 
-        //double peakIntensity = s.SmoothedTrPct[peak];
         double peakIntensity = PriceSeries.Mean(s.SmoothedTrPct, Math.Max(high+1, peak-1), Math.Min(peakMax, peak+1));
-        //***
         if (peakIntensity < _o.LargeSellingMultiple * s.MedianTrPct) 
             return null;       // selling wasn't "large"
 
@@ -335,10 +354,6 @@ internal sealed class PatternEngine
         if (after < _o.RoundedMinRecoveryBars) 
             return null;       // not enough bars after the low to confirm the shape
 
-        //*** IMPROVEMENT:
-        /*if (!PriceSeries.FitParabola(s.Close, high, low + after, out double a, out double vertex, out double r2))
-            return null;
-        if (a <= 0 || r2 < _o.RoundedMinRSquared || Math.Abs(vertex - low) > _o.RoundedVertexToleranceBars)*/ 
         double r2 = 0;
         bool hasBowlFit = PriceSeries.FitParabola(s.Close, high, low + after,
                               out double a, out double vertex, out r2) &&
@@ -346,7 +361,6 @@ internal sealed class PatternEngine
                           Math.Abs(vertex - low) <= _o.RoundedVertexToleranceBars;
         if (_o.RoundedRequireParabola && !hasBowlFit)
             return null;
-        //***
 
         double peakIntensity = s.SmoothedTrPct[peak];
         double endIntensity = PriceSeries.Mean(s.TrPct, endFrom, low);
@@ -371,46 +385,8 @@ internal sealed class PatternEngine
         if (end - low < 3) 
             return null;
         
-        //*** IMPROVEMENT:
         AutomaticRally? best = null;
         
-        /*
-        // Use the first confirmed local swing high rather than the highest high anywhere
-        // in the full window. The latter can accidentally absorb a later markup leg and
-        // mislabel it as the automatic rally.
-        int a = -1;
-        for (int i = low + 2; i <= end - 2; i++)
-        {
-            bool localHigh = s.High[i] >= s.High[i - 1] &&
-                             s.High[i] >= s.High[i - 2] &&
-                             s.High[i] > s.High[i + 1] &&
-                             s.High[i] > s.High[i + 2];
-            if (localHigh)
-            {
-                a = i;
-                break;
-            }
-        }
-
-        if (a < 0)
-            return null; // no confirmed rally top inside the confirmation window
-
-        double rise = s.High[a] - s.Low[low];
-        double rallyPct = rise / s.Low[low];
-        double declineAmt = s.High[ex.HighIndex] - s.Low[low];
-        double retrace = declineAmt > 0 ? rise / declineAmt : 0;
-        if (rallyPct < _o.MinRallyPct || retrace < _o.MinRetraceOfDecline) 
-            return null;
-
-        double avgVol = PriceSeries.Mean(s.Volume, low + 1, a);
-        double volRatio = avgVol / s.MedianVolume;
-        if (volRatio < _o.RallyVolumeMinRatio || volRatio > _o.RallyVolumeMaxRatio) 
-            return null;
-        if (avgVol >= ex.ClimaxVolume) 
-            return null;     // moderate = quieter than the selling climax
-
-        return new AutomaticRally(a, s.High[a], rallyPct, retrace, volRatio);
-        */
         double declineAmt = s.High[ex.HighIndex] - s.Low[low];
         for (int a = low + 2; a <= end - 2; a++)
         {
@@ -493,10 +469,8 @@ internal sealed class PatternEngine
         int n = s.Count;
         int i = ar.Index + 1;
 
-        //** Improvement (G)
         double priorDecline = (s.High[ex.HighIndex] - s.Low[ex.LowIndex]) / s.High[ex.HighIndex];
-        double adaptiveMaxRange = Math.Max(_o.MaxAccumulationRangePct, priorDecline * 0.45); // e.g. 45% of the decline size
-        //**
+        double adaptiveMaxRange = Math.Max(_o.MaxAccumulationRangePct, priorDecline * _o.AccumulationRangeDeclineFraction); // fraction 0 = strict cap
         
         while (i + _o.MinAccumulationBars <= n)
         {
@@ -525,17 +499,6 @@ internal sealed class PatternEngine
             int length = e - i + 1;
             if (length >= _o.MinAccumulationBars)
             {
-                /*
-                double meanVolume = PriceSeries.Mean(s.Volume, i, e);
-                double ratio = s.MedianVolume > 0 ? meanVolume / s.MedianVolume : double.PositiveInfinity;
-                if (ratio <= _o.AccumulationVolumeRatio)
-                {
-                    zones.Add(new AccumulationZone(i, e, lo, hi, ratio));
-                    i = e + 1;
-                    continue;
-                }
-                */
-                //*** IMPROVEMENT
                 double climaxVol = ex.ClimaxVolume;
                 double meanVolume = PriceSeries.Mean(s.Volume, i, e);
                 double ratioVsMedian = s.MedianVolume > 0 ? meanVolume / s.MedianVolume : double.PositiveInfinity;
@@ -551,7 +514,6 @@ internal sealed class PatternEngine
                     i = e + 1;
                     continue;
                 }
-                //***
             }
 
             i++;
@@ -597,6 +559,15 @@ internal sealed class PatternEngine
                 if (supportTouches < _o.RangeFirstMinTouches || resistanceTouches < _o.RangeFirstMinTouches)
                     continue;
 
+                // Accumulation needs price to have come DOWN into the range. The mirrored (distribution) pass
+                // applies the same test to reciprocal prices, i.e. price must have come UP into it.
+                if (!CameFromAbove(s, start, lo, hi))
+                    continue;
+
+                // A range that has since failed is not developing any more.
+                if (BrokeDown(s, stop + 1, lo * (1 - _o.StructureBreakdownPct)))
+                    continue;
+
                 // Reward duration and quieter volume; modestly penalize wider ranges.
                 double width = (hi - lo) / lo;
                 double quality = length / (double)_o.RangeFirstLookbackBars +
@@ -625,7 +596,7 @@ internal sealed class PatternEngine
             Exhaustion = placeholder,
             ClimaxConfirmed = false,
             Zones = new List<AccumulationZone> { bestZone },
-            Flag = end - bestZone.End <= _o.AccumulationMaxAgeBars
+            Flag = end - bestZone.End <= _o.AccumulationMaxAgeBars && IsPriceNearBox(s, bestZone)
                 ? WyckoffFlag.LikelyProgressing : WyckoffFlag.None
         };
 
@@ -660,10 +631,9 @@ internal sealed class PatternEngine
         {
             var zone = zones[i];
 
-            // A spring must occur after a completed, volume-qualified range. The old
-            // implementation could derive support from any post-rally bars, even when no
-            // accepted accumulation box existed at the spring date.
-            int first = Math.Max(zone.End + 1, zone.Start + _o.MinAccumulationBars);
+            // A spring needs an established range: at least MinAccumulationBars of an accepted box before it.
+            // It may fall inside the box, because a shallow undercut does not necessarily end the box.
+            int first = zone.Start + _o.MinAccumulationBars;
             // Continue evaluating through the end of the series. A spring can occur
             // after a later re-accumulation box, not only in the gap before the next box.
             int lastSpring = s.Count - 1;

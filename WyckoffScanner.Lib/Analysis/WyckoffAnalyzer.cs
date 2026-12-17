@@ -133,12 +133,14 @@ public sealed class WyckoffAnalyzer
         {
             Direction = isDistribution ? WyckoffDirection.Distribution : WyckoffDirection.Accumulation,
 
-            ClimaxDetected = best.ClimaxConfirmed,    //*** true,
-            ClimaxMovePct = best.Exhaustion.DeclinePct,
+            ClimaxDetected = best.ClimaxConfirmed, 
+            ClimaxMovePct = best.ClimaxConfirmed ? best.Exhaustion.DeclinePct : 0.0,
             ClimaxVolumeMultiple = best.Exhaustion.ClimaxVolumeRatio,
-            //*** ClimaxIntensityMultiple = best.Exhaustion.PeakIntensity / s.MedianTrPct,
             ClimaxIntensityMultiple = best.ClimaxConfirmed ? best.Exhaustion.PeakIntensity / s.MedianTrPct : 0.0,
-            ExhaustionFadeRatio = best.Exhaustion.EndIntensity / (best.Exhaustion.PeakIntensity + 0.0001),
+            // 1.0 = no fade: a range-first candidate has no measured exhaustion.
+            ExhaustionFadeRatio = best.ClimaxConfirmed
+                ? best.Exhaustion.EndIntensity / (best.Exhaustion.PeakIntensity + 0.0001)
+                : 1.0,
             ClimaxAgeBars = s.Count - 1 - best.Exhaustion.LowIndex,
 
             RallyDetected = best.Rally != null,
@@ -205,7 +207,7 @@ public sealed class WyckoffAnalyzer
 
         result.Pattern = (isDistribution ? WyckoffPattern.Distribution : WyckoffPattern.Accumulation);
         result.Flag = (isDistribution && best.Flag != WyckoffFlag.None ? (WyckoffFlag)((int)best.Flag + 3) : best.Flag);
-        result.SellingExhaustion = best.ClimaxConfirmed;   //*** true;
+        result.SellingExhaustion = best.ClimaxConfirmed; 
         result.AutomaticRally = best.Rally != null;
         result.Accumulation = best.Zones.Count > 0;
         result.AccumulationCount = best.Zones.Count;
@@ -257,6 +259,11 @@ public sealed class WyckoffAnalyzer
         if (acc == null) 
             return true;
 
+        if (acc.ClimaxConfirmed != dist.ClimaxConfirmed)
+            return dist.ClimaxConfirmed
+                ? !Candidate.DevelopingSupersedes(acc, dist)
+                : Candidate.DevelopingSupersedes(dist, acc);
+
         bool accFlagged = acc.Flag != WyckoffFlag.None;
         bool distFlagged = dist.Flag != WyckoffFlag.None;
         if (accFlagged != distFlagged) 
@@ -264,25 +271,13 @@ public sealed class WyckoffAnalyzer
 
         if (accFlagged)
         {
-            int ra = Recency(acc), rd = Recency(dist);
+            int ra = acc.LatestEventIndex, rd = dist.LatestEventIndex;
             if (ra != rd) 
                 return rd > ra;            // the more recent structure describes where price is now
             return dist.Flag > acc.Flag;
         }
 
         return dist.Rank > acc.Rank;                 // neither flagged: report whichever progressed further
-    }
-
-    /// <summary>Index of the latest event of the candidate (SoS/SoW, else spring/upthrust, else last box).</summary>
-    private static int Recency(Candidate c)
-    {
-        if (c.Sos != null) 
-            return c.Sos.Index;
-        if (c.Spring != null) 
-            return c.Spring.Index;
-        if (c.Zones.Count > 0) 
-            return c.Zones[^1].End;
-        return c.Exhaustion.LowIndex;
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -294,53 +289,45 @@ public sealed class WyckoffAnalyzer
     /// <summary>Sentence fragment describing how the climax behaved (sharp swings vs. rounded volume fade), shared by both directions.</summary>
     private static string ClimaxBehaviour(SellingExhaustion ex) =>
         ex.Style == ClimaxStyle.Rounded
-            ? F($"rounded, decelerating move; volume peaked at {ex.ClimaxVolumeRatio:F1}x median and faded to {ex.VolumeFadeRatio:P0} of that peak into the turn (bowl fit R2 {ex.RoundnessR2:F2}). ")
-            : F($"daily swings eased from {ex.PeakIntensity:P1} to {ex.EndIntensity:P1}, climax volume {ex.ClimaxVolumeRatio:F1}x median. ");
+            ? F($"* Rounded, decelerating move; volume peaked at {ex.ClimaxVolumeRatio:F1}x median and faded to {ex.VolumeFadeRatio:P0} of that peak into the turn (bowl fit R2 {ex.RoundnessR2:F2}). ")
+            : F($"* Daily swings eased from {ex.PeakIntensity:P1} to {ex.EndIntensity:P1}, climax volume {ex.ClimaxVolumeRatio:F1}x median. ");
 
     private static string BuildAccumulationDetails(PriceSeries s, Candidate c)
     {
         var sb = new StringBuilder();
         var ex = c.Exhaustion;
 
-        //*** IMPROVEMENT:
-        /*
-        sb.Append("[Accumulation] ");
-        sb.Append(F($"Selling exhaustion ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): fell {ex.DeclinePct:P1} from {s.High[ex.HighIndex]:F2} ({s.Dates[ex.HighIndex]:yyyy-MM-dd}) "));
-        sb.Append(F($"to a low of {s.Low[ex.LowIndex]:F2} ({s.Dates[ex.LowIndex]:yyyy-MM-dd}); "));
-        sb.Append(ClimaxBehaviour(ex));
-        */
         sb.Append(c.ClimaxConfirmed ? "[Accumulation] " : "[Developing accumulation] ");
         if (c.ClimaxConfirmed)
         {
-            sb.Append(F($"Selling exhaustion ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): fell {ex.DeclinePct:P1} from {s.High[ex.HighIndex]:F2} ({s.Dates[ex.HighIndex]:yyyy-MM-dd}) "));
+            sb.Append(F($"Selling exhaustion ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): * Fell {ex.DeclinePct:P1} from {s.High[ex.HighIndex]:F2} ({s.Dates[ex.HighIndex]:yyyy-MM-dd}) "));
             sb.Append(F($"to a low of {s.Low[ex.LowIndex]:F2} ({s.Dates[ex.LowIndex]:yyyy-MM-dd}); "));
             sb.Append(ClimaxBehaviour(ex));
         }
         else 
             sb.Append("Trading range detected independently of a confirmed selling climax/automatic rally; treat as a developing candidate. ");
-        //***
 
         if (c.Rally != null)
         {
             string label = c.Rally.Gradual ? "Gradual recovery" : "Automatic rally";
-            sb.Append(F($"{label}: +{c.Rally.RallyPct:P1} to {c.Rally.High:F2} ({s.Dates[c.Rally.Index]:yyyy-MM-dd}) on {c.Rally.VolumeRatio:F2}x median volume. "));
+            sb.Append(F($"* {label}: +{c.Rally.RallyPct:P1} to {c.Rally.High:F2} ({s.Dates[c.Rally.Index]:yyyy-MM-dd}) on {c.Rally.VolumeRatio:F2}x median volume. "));
         }
 
         if (c.Zones.Count > 0)
         {
-            sb.Append(F($"Accumulation boxes: {c.Zones.Count} ("));
+            sb.Append(F($"* Accumulation boxes: {c.Zones.Count} ("));
             sb.Append(string.Join("; ", c.Zones.Select(z =>
                 F($"{s.Dates[z.Start]:yyyy-MM-dd}..{s.Dates[z.End]:yyyy-MM-dd} {z.Low:F2}-{z.High:F2}, vol {z.VolumeRatio:F2}x"))));
             sb.Append("). ");
         }
 
         if (c.Spring != null)
-            sb.Append(F($"Spring: {s.Dates[c.Spring.Index]:yyyy-MM-dd} low {c.Spring.SpringLow:F2} under support {c.Spring.Support:F2} (resistance {c.Spring.Resistance:F2}), recovered {s.Dates[c.Spring.RecoveryIndex]:yyyy-MM-dd}. "));
+            sb.Append(F($"* Spring: {s.Dates[c.Spring.Index]:yyyy-MM-dd} low {c.Spring.SpringLow:F2} under support {c.Spring.Support:F2} (resistance {c.Spring.Resistance:F2}), recovered {s.Dates[c.Spring.RecoveryIndex]:yyyy-MM-dd}. "));
 
         if (c.Sos != null)
-            sb.Append(F($"Sign of strength: {s.Dates[c.Sos.Index]:yyyy-MM-dd} close above {c.Sos.Resistance:F2} on {c.Sos.VolumeRatio:F1}x average volume. "));
+            sb.Append(F($"* Sign of Strength: {s.Dates[c.Sos.Index]:yyyy-MM-dd} close above {c.Sos.Resistance:F2} on {c.Sos.VolumeRatio:F1}x average volume. "));
 
-        sb.Append(F($"Last close {s.Close[^1]:F2} ({s.Dates[^1]:yyyy-MM-dd})."));
+        sb.Append(F($"* Last close {s.Close[^1]:F2} ({s.Dates[^1]:yyyy-MM-dd})."));
         return sb.ToString();
     }
 
@@ -359,35 +346,27 @@ public sealed class WyckoffAnalyzer
         double climaxHigh = s.High[climaxIdx];
         double advance = climaxHigh / startPrice - 1.0;
 
-        //*** IMPROVEMENT:
-        /*
-        sb.Append("[Distribution] ");
-        sb.Append(F($"Buying climax ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): rose {advance:P1} from {startPrice:F2} ({s.Dates[startIdx]:yyyy-MM-dd}) "));
-        sb.Append(F($"to a high of {climaxHigh:F2} ({s.Dates[climaxIdx]:yyyy-MM-dd}); "));
-        sb.Append(ClimaxBehaviour(ex));
-        */
         sb.Append(c.ClimaxConfirmed ? "[Distribution] " : "[Developing distribution] ");
         if (c.ClimaxConfirmed)
         {
-            sb.Append(F($"Buying climax ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): rose {advance:P1} from {startPrice:F2} ({s.Dates[startIdx]:yyyy-MM-dd}) "));
+            sb.Append(F($"Buying climax ({(ex.Style == ClimaxStyle.Rounded ? "rounded" : "sharp")}): * Rose {advance:P1} from {startPrice:F2} ({s.Dates[startIdx]:yyyy-MM-dd}) "));
             sb.Append(F($"to a high of {climaxHigh:F2} ({s.Dates[climaxIdx]:yyyy-MM-dd}); "));
             sb.Append(ClimaxBehaviour(ex));
         }
         else 
             sb.Append("Trading range detected independently of a confirmed buying climax/automatic reaction; treat as a developing candidate. ");
-        //***
         
         if (c.Rally != null)
         {
             double reactionLow = s.Low[c.Rally.Index];
             double reactionPct = (climaxHigh - reactionLow) / climaxHigh;
             string label = c.Rally.Gradual ? "Gradual reaction" : "Automatic reaction";
-            sb.Append(F($"{label}: -{reactionPct:P1} to {reactionLow:F2} ({s.Dates[c.Rally.Index]:yyyy-MM-dd}) on {c.Rally.VolumeRatio:F2}x median volume. "));
+            sb.Append(F($"* {label}: -{reactionPct:P1} to {reactionLow:F2} ({s.Dates[c.Rally.Index]:yyyy-MM-dd}) on {c.Rally.VolumeRatio:F2}x median volume. "));
         }
 
         if (c.Zones.Count > 0)
         {
-            sb.Append(F($"Distribution boxes: {c.Zones.Count} ("));
+            sb.Append(F($"* Distribution boxes: {c.Zones.Count} ("));
             sb.Append(string.Join("; ", c.Zones.Select(z =>
                 F($"{s.Dates[z.Start]:yyyy-MM-dd}..{s.Dates[z.End]:yyyy-MM-dd} {1.0 / z.High:F2}-{1.0 / z.Low:F2}, vol {z.VolumeRatio:F2}x"))));
             sb.Append("). ");
@@ -398,13 +377,13 @@ public sealed class WyckoffAnalyzer
             double resistance = 1.0 / c.Spring.Support;
             double support = 1.0 / c.Spring.Resistance;
             double utHigh = 1.0 / c.Spring.SpringLow;
-            sb.Append(F($"Upthrust: {s.Dates[c.Spring.Index]:yyyy-MM-dd} high {utHigh:F2} above resistance {resistance:F2} (support {support:F2}), closed back below {s.Dates[c.Spring.RecoveryIndex]:yyyy-MM-dd}. "));
+            sb.Append(F($"* Upthrust: {s.Dates[c.Spring.Index]:yyyy-MM-dd} high {utHigh:F2} above resistance {resistance:F2} (support {support:F2}), closed back below {s.Dates[c.Spring.RecoveryIndex]:yyyy-MM-dd}. "));
         }
 
         if (c.Sos != null)
-            sb.Append(F($"Sign of weakness: {s.Dates[c.Sos.Index]:yyyy-MM-dd} close below {1.0 / c.Sos.Resistance:F2} on {c.Sos.VolumeRatio:F1}x average volume. "));
+            sb.Append(F($"* Sign of Weakness: {s.Dates[c.Sos.Index]:yyyy-MM-dd} close below {1.0 / c.Sos.Resistance:F2} on {c.Sos.VolumeRatio:F1}x average volume. "));
 
-        sb.Append(F($"Last close {s.Close[^1]:F2} ({s.Dates[^1]:yyyy-MM-dd})."));
+        sb.Append(F($"* Last close {s.Close[^1]:F2} ({s.Dates[^1]:yyyy-MM-dd})."));
         return sb.ToString();
     }
     

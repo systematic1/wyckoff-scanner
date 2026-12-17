@@ -55,16 +55,21 @@ public sealed class AnalyzerOptions
     // Accumulation/distribution trading range.
     public int MinAccumulationBars { get; set; } = 8;
     public double MaxAccumulationRangePct { get; set; } = 0.18;
-    //*** IMPROVEMENTS:
+    // Lets boxes after a large move be wider: cap = max(MaxAccumulationRangePct, move * this).
+    // 0 makes MaxAccumulationRangePct a strict cap; 0.45 reproduces the earlier hard-coded behaviour.
+    public double AccumulationRangeDeclineFraction { get; set; } = 0.0;
+ 
     // Independent range-first path: recognizes a developing trading range without requiring a prior climax/rally.
-    public bool EnableRangeFirstAccumulation { get; set; } = true;
+    public bool EnableRangeFirstAccumulation { get; set; } = false;
     public int RangeFirstLookbackBars { get; set; } = 60;
     public double RangeFirstMaxWidthPct { get; set; } = 0.22;
     public double RangeFirstMaxVolumeRatio { get; set; } = 1.15;
     public int RangeFirstMinTouches { get; set; } = 2;
+    // Price must have moved at least this far into the range: from above (accumulation) or below (distribution).
+    public double RangeFirstMinPriorMovePct { get; set; } = 0.08;
     // If false, a successful parabola fit is supporting evidence rather than a hard gate.
     public bool RoundedRequireParabola { get; set; } = false;
-    //***
+
     public double AccumulationVolumeRatio { get; set; } = 1.1;
     public double StructureBreakdownPct { get; set; } = 0.10;
     public int AccumulationMaxAgeBars { get; set; } = 30;
@@ -122,6 +127,16 @@ public sealed class AnalyzerOptions
         Positive(SpringRecoveryBars, nameof(SpringRecoveryBars));
         Positive(SpringMaxAgeBars, nameof(SpringMaxAgeBars));
         Positive(SosMaxAgeBars, nameof(SosMaxAgeBars));
+        Positive(RangeFirstLookbackBars, nameof(RangeFirstLookbackBars));
+        Positive(RangeFirstMinTouches, nameof(RangeFirstMinTouches));
+        Fraction(RangeFirstMinPriorMovePct, nameof(RangeFirstMinPriorMovePct));
+        Positive(RangeFirstMaxVolumeRatio, nameof(RangeFirstMaxVolumeRatio));
+        Fraction(RangeFirstMaxWidthPct, nameof(RangeFirstMaxWidthPct));
+        Fraction(AccumulationRangeDeclineFraction, nameof(AccumulationRangeDeclineFraction));
+        Fraction(PriceRangeTolerance, nameof(PriceRangeTolerance));
+        Fraction(BreakoutHoldingTolerancePct, nameof(BreakoutHoldingTolerancePct));
+        Fraction(SpringStructureCloseTolerancePct, nameof(SpringStructureCloseTolerancePct));
+        Fraction(SpringStructureIntradayTolerancePct, nameof(SpringStructureIntradayTolerancePct));
 
         Positive(MinAdvancePct, nameof(MinAdvancePct));
         Fraction(MinReactionPct, nameof(MinReactionPct));
